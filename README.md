@@ -24,7 +24,7 @@ Three things it does that matter:
 - **Reads the thread first.** It pulls existing reviews and inline comments
   before looking at the diff, so it won't hand you a point someone already made
   or a question the author already answered. Repeats get marked
-  `(already raised by …)` so you can decide whether to nudge.
+  `raised by …` so you can decide whether to nudge.
 - **Stays in scope.** A real defect on a line the PR didn't touch is dropped.
   Adding two tests to a file doesn't turn the rest of that file into a cleanup
   audit. The exception is when the diff makes an untouched line *newly* wrong —
@@ -92,18 +92,20 @@ diff rather than the commit list (which is useless after a rebase).
 
 https://github.com/owner/repo/pull/1234
 
-4 comments across 2 of 9 files. 1 bug, 1 risk, 1 question, 1 nit. 1 already raised.
+3 comments across 2 of 9 files. 1 bug, 1 question, 1 nit. 1 already raised.
 
-## src/components/SearchBar.tsx
+## `src/components/SearchBar.tsx`
 
-- **1 · L55** `bug` — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift. [link](…)
-- **2 · L59** `nit` — `textInputSize ?? 'small'` could be a default parameter. [link](…)
+1. `bug` [L55](…) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
+2. `nit` [L59](…) · [raised by octocat](…) — `textInputSize ?? 'small'` could be a default parameter.
 
-## src/components/DataTable.tsx
+## `src/components/DataTable.tsx`
 
-- **3 · L12-L20** `question` — Removed the 82px cell height. Rows may jump while loading. Intended? [link](…)
+3. `question` [L12-L20](…) — Removed the 82px cell height. Rows may jump while loading. Intended?
 
-_Reviewed with nothing to flag: src/hooks/useFilters.ts, src/utils/paginate.ts, …_
+*Reviewed with nothing to flag: `src/hooks/useFilters.ts`, `src/utils/paginate.ts`, …*
+
+Reply with numbers to expand, post, or fix — "post 1, 3" or "fix 2".
 ```
 
 ### Acting on comments by number

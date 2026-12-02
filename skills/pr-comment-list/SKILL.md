@@ -77,9 +77,9 @@ What to do with each:
   concern and it's still live, carry it forward and say so. If they already
   approved a choice, don't relitigate it.
 - **A point already raised by anyone** — don't restate it as if it were yours. If
-  it's genuinely unaddressed, keep the bullet but append
-  `(already raised by <who> — <link to the comment>)` so the user can decide
-  whether to nudge rather than repeat.
+  it's genuinely unaddressed, keep the bullet but mark it
+  `[raised by <who>](<link to the comment>)` so the user can decide whether to
+  nudge rather than repeat. Step 5 shows where the mark goes.
 - **Answered questions are closed.** If the author explained a choice in a reply,
   drop the question. If their explanation doesn't hold up, that's a different and
   much better comment — say what's wrong with the reasoning.
@@ -204,8 +204,9 @@ changed line and the consequence. A bullet that just points at old code without
 that causal link is the thing this section exists to stop.
 
 When you drop something real for being out of scope and it seems worth knowing,
-put it in a sentence after the file list — not as a bullet with a line anchor.
-The user can decide whether it deserves its own cleanup ticket.
+put it on one line after the file list, starting `**Outside this PR:**` — not as
+a numbered bullet with a line anchor. The label keeps it from being mistaken for
+a finding. The user can decide whether it deserves its own cleanup ticket.
 
 ## Step 5 — Write the output
 
@@ -218,16 +219,20 @@ Use this shape exactly:
 
 <N> comments across <M> of <T> files. <counts by tag>. <X already raised.>
 
-## <path/as/shown/in/diff.ext>
+## `<path/as/shown/in/diff.ext>`
 
-- **1 · L55** `bug` — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift. [link](permalink)
-- **2 · L59** `nit` — `textInputSize ?? 'small'` could be a default parameter. [link](permalink)
+1. `bug` [L55](permalink) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
+2. `nit` [L59](permalink) · [raised by octocat](comment-link) — `textInputSize ?? 'small'` could be a default parameter.
 
-## <path/to/another.ext>
+## `<path/to/another.ext>`
 
-- **3 · L12-L20** `question` — Removed the 82px cell height. Rows may jump while loading. Intended? [link](permalink)
+3. `question` [L12-L20](permalink) — Removed the 82px cell height. Rows may jump while loading. Intended?
 
-_Reviewed with nothing to flag: path/a.ts, path/b.tsx, path/c/index.ts_
+*Reviewed with nothing to flag: `path/a.ts`, `path/__tests__/b.test.tsx`, `path/c/index.ts`*
+
+**Outside this PR:** `useFilters.ts` already fetches twice on mount. Predates this branch, maybe worth a ticket.
+
+Reply with numbers to expand, post, or fix — "post 1, 3" or "fix 2".
 ```
 
 Rules for the output:
@@ -235,12 +240,22 @@ Rules for the output:
 - **Number every comment**, straight through the whole list from 1 to N, not
   per file. The number lets the user point back at a bullet ("post 1 and 3",
   "expand 2") without retyping it.
+- **The number is the list marker.** Write each comment as an ordered-list item
+  with its real number — `3.` under the second file, not `1.` again. Then the
+  tag, then the line (and the repeat mark, if any), then the text, so the reader
+  sees how serious it is before where it is.
 - **Only files with comments get a heading**, in diff order. A heading with
   "Nothing to flag." under it is a line the user has to read to learn nothing —
   on a 17-file PR that's most of the page.
 - **Close with one italic line naming the clean files**, so they still know you
   looked at all of them rather than quietly skipping some. Paths only, comma
   separated, no bullets. Drop the line entirely when every file has a comment.
+- **Put every path in backticks**, in headings and in the clean-files line, and
+  italicize with `*…*`, not `_…_`. Otherwise the underscores in paths like
+  `__tests__` or `my_util.ts` render as bold or italic and garble the path.
+- **End in this order:** the clean-files line, then the `**Outside this PR:**`
+  line from Step 4, then the one-line offer from Finishing. Leave out the first
+  two when they have nothing to say.
 - **The count line up front** tells them how big the job is before they start.
   Say `<M> of <T> files` so the gap between the two makes the clean count obvious.
 - **Line numbers are new-file numbers** and must sit inside a hunk range from
@@ -252,17 +267,21 @@ Rules for the output:
   comment)` so they don't hunt for a line GitHub won't let them annotate. If the
   line is merely pre-existing and imperfect, it doesn't go in the list at all —
   that escape hatch is not a way around the scope rule.
-- **Ranges** as `**3 · L12-L20**` when the point spans lines.
+- **Ranges** as `[L12-L20](permalink)` when the point spans lines.
 - **Sort bullets by line number** within each file.
+- **The line number is the link.** Don't add a separate `[link](…)` at the end
+  of the bullet.
 - **Permalinks** as `https://github.com/<owner>/<repo>/blob/<full-sha>/<path>#L<start>-L<end>`.
   Use the full 40-character SHA — a short SHA or a branch name produces a link
   that rots. Include a line of context either side so the link lands readably.
 - **Link to related things** when they'd save the user a click: the earlier PR
   that added the code, the commit that introduced a guard being removed, the
   `CLAUDE.md` rule being broken.
-- **Mark repeats inline** with `(already raised by <who> — <link>)` at the end of
-  the bullet, rather than adding a fifth tag. Four tags is what keeps the list
-  scannable.
+- **Mark repeats** with `· [raised by <who>](<link>)` right after the line link,
+  before the em-dash, rather than adding a fifth tag. Four tags is what keeps the
+  list scannable. Up front, the user knows to nudge the existing thread before
+  reading the comment, and everything after the em-dash stays paste-ready. Write
+  the login without `@`, so it doesn't notify them if it ends up on the PR.
 - **Drop anything already resolved in the thread** instead of listing it as
   addressed. The exception is a re-review, where the per-comment verdict from
   Step 2 is the point and belongs above the file list.
@@ -297,8 +316,9 @@ it, and don't state it as fact.
 
 ## Finishing
 
-End with the offer, since they may want it: they can ask you to expand any
-bullet into a full paste-ready paragraph, post a chosen subset, or make the
+End with a one-line offer, as in the Step 5 template: they can ask you to expand
+any bullet into a full paste-ready paragraph, post a chosen subset, or make the
 changes some of them suggest, naming them by number ("post 1, 3, and 6", "make
-the changes in 2, 4, and 5"). Posting and editing are separate, explicit
-requests — never fold them into this step. Never approve, whatever they ask.
+the changes in 2, 4, and 5"). Keep it to that one line.
+Posting and editing are separate, explicit requests — never fold them into this
+step. Never approve, whatever they ask.
