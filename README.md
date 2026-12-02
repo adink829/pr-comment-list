@@ -92,7 +92,7 @@ diff rather than the commit list (which is useless after a rebase).
 
 https://github.com/owner/repo/pull/1234
 
-4 comments across 2 of 9 files. 1 bug, 1 risk, 1 question, 1 nit. 1 already raised.
+3 comments across 2 of 9 files. 1 bug, 1 question, 1 nit. 1 already raised.
 
 ## `src/components/SearchBar.tsx`
 

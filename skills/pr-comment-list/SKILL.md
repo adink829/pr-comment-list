@@ -319,6 +319,6 @@ it, and don't state it as fact.
 End with a one-line offer, as in the Step 5 template: they can ask you to expand
 any bullet into a full paste-ready paragraph, post a chosen subset, or make the
 changes some of them suggest, naming them by number ("post 1, 3, and 6", "make
-the changes in 2, 4, and 5"). Keep it to that one line — they've seen it before.
+the changes in 2, 4, and 5"). Keep it to that one line.
 Posting and editing are separate, explicit requests — never fold them into this
 step. Never approve, whatever they ask.
