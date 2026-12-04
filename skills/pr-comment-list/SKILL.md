@@ -1,7 +1,7 @@
 ---
 name: pr-comment-list
 description: >
-  Review a GitHub pull request and return a triage list — each file with findings, in diff order, with one-line tagged comments anchored to verified line numbers and permalinks. Reads the existing PR comments first so it never repeats a point already made. Nothing is posted unless you ask. Use this whenever the user pastes a github.com pull request URL, gives a PR number or branch and asks for a review, or asks any variant of "what should I comment on", "what lines should I comment on", "review this PR", "review this diff", or "give me comments for this PR" — even if they don't say the word "review". Also use it to re-review: "were my comments addressed", "check if they fixed it", "re-review this PR", or any ask about what changed since a previous look. Prefer this over other review skills when the user wants to decide for themselves which comments to keep rather than have findings posted or filtered for them.
+  Review a GitHub pull request and return a triage list — each file with findings, in diff order, with one-line tagged comments anchored to verified line numbers that link to the line in the PR diff. Reads the existing PR comments first so it never repeats a point already made. Nothing is posted unless you ask. Use this whenever the user pastes a github.com pull request URL, gives a PR number or branch and asks for a review, or asks any variant of "what should I comment on", "what lines should I comment on", "review this PR", "review this diff", or "give me comments for this PR" — even if they don't say the word "review". Also reviews local changes before a PR exists ("review my changes", "review my branch before I open a PR"), linking each line to the local file. Also use it to re-review: "were my comments addressed", "check if they fixed it", "re-review this PR", or any ask about what changed since a previous look. Prefer this over other review skills when the user wants to decide for themselves which comments to keep rather than have findings posted or filtered for them.
 ---
 
 # PR comment list
@@ -44,7 +44,7 @@ identify which PR they mean.
 even when the git read after it is pre-approved, so `cd <repo> && git show ...`
 interrupts the user for no reason while `git -C <repo> show ...` runs silently.
 
-## Step 1 — Find the PR
+## Step 1 — Find what to review
 
 Accept a URL, a number, or a branch name. If they gave a branch:
 
@@ -55,7 +55,14 @@ gh pr list --head <branch> --state all --json number,title,url,state,isDraft
 If the PR lives in a repo other than the current directory, pass `--repo
 owner/name` to every `gh` call.
 
+**Local changes.** If they want their own unpushed work reviewed ("review my
+changes", "check my branch before I open a PR"), or the branch they named is
+checked out and has no PR, review it locally. Skip Step 2, because there's no
+thread yet. Steps 3 and 5 say what's different. Everything else stays the same.
+
 ## Step 2 — Read what's already been said
+
+PRs only. Skip this for local changes.
 
 Do this **before** reviewing the diff, not after. Repeating a point someone
 already made is the fastest way to make the user look like they didn't read the
@@ -113,10 +120,21 @@ wants.
 python <skill-dir>/scripts/pr_line_map.py <pr-number-or-url> --repo-dir <checkout>
 ```
 
-This prints the head SHA, the permalink prefix, the files **in diff order**, and
-for each file every added line with its new-file line number plus the hunk
-ranges GitHub will accept a comment on. Use its file order as your output order
-— it's the diff's own order, which is what the user sees on github.com.
+For local changes:
+
+```bash
+python <skill-dir>/scripts/pr_line_map.py --local --repo-dir <checkout> [--base <ref>]
+```
+
+This diffs the working tree against its merge base with the base branch
+(origin's default branch unless `--base` names another). So it covers commits on
+the branch, staged and unstaged edits, and untracked files.
+
+Either way it prints the files **in diff order**. For each file you get every
+added line with its new-file line number, and the hunk ranges GitHub will
+accept a comment on. Line links come from a second call with `--links`, which
+Step 5 shows. Use its file order as your output order. It's
+the diff's own order, which is what the user sees on github.com.
 
 To pull line numbers for just the files you care about, add `--json` and filter
 with `jq` — not an inline `python3 -c` script. `jq` is pre-approved and runs
@@ -219,21 +237,25 @@ Use this shape exactly:
 
 <N> comments across <M> of <T> files. <counts by tag>. <X already raised.>
 
-## `<path/as/shown/in/diff.ext>`
+## [`<path/as/shown/in/diff.ext>`](file-link)
 
-1. `bug` [L55](permalink) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
-2. `nit` [L59](permalink) · [raised by octocat](comment-link) — `textInputSize ?? 'small'` could be a default parameter.
+1. `bug` [L55](line-link) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
+2. `nit` [L59](line-link) · [raised by octocat](comment-link) — `textInputSize ?? 'small'` could be a default parameter.
 
-## `<path/to/another.ext>`
+## [`<path/to/another.ext>`](file-link)
 
-3. `question` [L12-L20](permalink) — Removed the 82px cell height. Rows may jump while loading. Intended?
+3. `question` [L12-L20](line-link) — Removed the 82px cell height. Rows may jump while loading. Intended?
 
-*Reviewed with nothing to flag: `path/a.ts`, `path/__tests__/b.test.tsx`, `path/c/index.ts`*
+*Reviewed with nothing to flag: [`path/a.ts`](file-link), [`path/__tests__/b.test.tsx`](file-link), [`path/c/index.ts`](file-link)*
 
 **Outside this PR:** `useFilters.ts` already fetches twice on mount. Predates this branch, maybe worth a ticket.
 
 Reply with numbers to expand, post, or fix — "post 1, 3" or "fix 2".
 ```
+
+For local changes, the heading is `# Local changes — <branch> vs <base>` with no
+link line under it. Drop the "already raised" count. There is nothing to post
+yet, so the offer is `Reply with numbers to expand or fix — "fix 2".`
 
 Rules for the output:
 
@@ -250,9 +272,12 @@ Rules for the output:
 - **Close with one italic line naming the clean files**, so they still know you
   looked at all of them rather than quietly skipping some. Paths only, comma
   separated, no bullets. Drop the line entirely when every file has a comment.
-- **Put every path in backticks**, in headings and in the clean-files line, and
-  italicize with `*…*`, not `_…_`. Otherwise the underscores in paths like
-  `__tests__` or `my_util.ts` render as bold or italic and garble the path.
+- **Every file name is a link**, in headings and in the clean-files line. On a
+  PR it opens that file in the Files changed view. For local changes it opens
+  the file in the repo. The script prints these links too (see below).
+- **Put every path in backticks** inside its link text, and italicize with
+  `*…*`, not `_…_`. Otherwise the underscores in paths like `__tests__` or
+  `my_util.ts` render as bold or italic and garble the path.
 - **End in this order:** the clean-files line, then the `**Outside this PR:**`
   line from Step 4, then the one-line offer from Finishing. Leave out the first
   two when they have nothing to say.
@@ -263,17 +288,32 @@ Rules for the output:
   the *anchor* may be a nearby context line inside the same hunk when that reads
   better — the `it(...)` declaration above a changed assertion, say.
 - **A line outside every hunk is only reportable under the "newly wrong"
-  exception** in Step 4. Then append `(not inline-commentable — needs a top-level
-  comment)` so they don't hunt for a line GitHub won't let them annotate. If the
-  line is merely pre-existing and imperfect, it doesn't go in the list at all —
-  that escape hatch is not a way around the scope rule.
-- **Ranges** as `[L12-L20](permalink)` when the point spans lines.
+  exception** in Step 4. On a PR, append `(not inline-commentable — needs a
+  top-level comment)` so they don't hunt for a line GitHub won't let them
+  annotate. If the line is merely pre-existing and imperfect, it doesn't go in
+  the list at all — that escape hatch is not a way around the scope rule.
+- **Ranges** as `[L12-L20](line-link)` when the point spans lines. The label
+  shows the whole range, and the link opens the first line.
 - **Sort bullets by line number** within each file.
 - **The line number is the link.** Don't add a separate `[link](…)` at the end
   of the bullet.
-- **Permalinks** as `https://github.com/<owner>/<repo>/blob/<full-sha>/<path>#L<start>-L<end>`.
-  Use the full 40-character SHA — a short SHA or a branch name produces a link
-  that rots. Include a line of context either side so the link lands readably.
+- **Get every file and line link from the script, in one call, after you pick
+  the anchors.** Pass the same PR (or `--local`) as in Step 3:
+
+  ```bash
+  python3 <skill-dir>/scripts/pr_line_map.py <pr> --repo-dir <checkout> \
+    --links src/SearchBar.tsx:55 src/DataTable.tsx:12-20
+  ```
+
+  Under `Files:` it prints a finished link for every file in the diff, such as
+  ``src/DataTable.tsx  ->  [`src/DataTable.tsx`](…)``. Under `Lines:` it prints
+  one for each anchor, such as `src/DataTable.tsx:12-20  ->  [L12-L20](…)`.
+  Paste the `[…](…)` part as it is. Never build or edit a link by hand: the PR
+  link has a hash of the path in it, and a single stray space breaks the link.
+  - **PR:** the link opens the line in the PR's Files changed view. If the
+    script says `outside the diff`, it gives a permalink instead. Then the
+    anchor must be the "newly wrong" exception, or it is wrong. Check it again.
+  - **Local:** the link opens the local file at that line.
 - **Link to related things** when they'd save the user a click: the earlier PR
   that added the code, the commit that introduced a guard being removed, the
   `CLAUDE.md` rule being broken.
@@ -319,6 +359,7 @@ it, and don't state it as fact.
 End with a one-line offer, as in the Step 5 template: they can ask you to expand
 any bullet into a full paste-ready paragraph, post a chosen subset, or make the
 changes some of them suggest, naming them by number ("post 1, 3, and 6", "make
-the changes in 2, 4, and 5"). Keep it to that one line.
+the changes in 2, 4, and 5"). For local changes, leave out posting. Keep it to
+that one line.
 Posting and editing are separate, explicit requests — never fold them into this
 step. Never approve, whatever they ask.

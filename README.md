@@ -1,7 +1,7 @@
 # pr-comment-list
 
 A [Claude Code](https://claude.com/claude-code) skill that reviews a GitHub pull
-request and hands back a **triage list** — one line per comment, tagged, anchored
+request, or your local changes before you open one, and hands back a **triage list** — one line per comment, tagged, anchored
 to a verified line number, with a permalink.
 
 It doesn't post or change anything on its own. You read the list, keep the
@@ -67,7 +67,7 @@ cd pr-comment-list && git pull
 
 ## Requirements
 
-- [`gh`](https://cli.github.com), authenticated (`gh auth status`)
+- [`gh`](https://cli.github.com), authenticated (`gh auth status`), for PR reviews
 - Python 3 (standard library only)
 - A local checkout of the repo the PR targets
 
@@ -79,7 +79,11 @@ Paste a PR URL, or give a number or branch name:
 https://github.com/owner/repo/pull/1234
 review PR 1234
 what should I comment on in my feature-branch PR?
+review my local changes before I open a PR
 ```
+
+Local reviews cover everything on your branch since it left the base branch:
+commits, staged and unstaged edits, and untracked files.
 
 It also handles re-reviews — "were my comments addressed?", "check if they fixed
 it" — comparing the current head against the SHA you last looked at, from the file
@@ -94,16 +98,16 @@ https://github.com/owner/repo/pull/1234
 
 3 comments across 2 of 9 files. 1 bug, 1 question, 1 nit. 1 already raised.
 
-## `src/components/SearchBar.tsx`
+## [`src/components/SearchBar.tsx`](…)
 
 1. `bug` [L55](…) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
 2. `nit` [L59](…) · [raised by octocat](…) — `textInputSize ?? 'small'` could be a default parameter.
 
-## `src/components/DataTable.tsx`
+## [`src/components/DataTable.tsx`](…)
 
 3. `question` [L12-L20](…) — Removed the 82px cell height. Rows may jump while loading. Intended?
 
-*Reviewed with nothing to flag: `src/hooks/useFilters.ts`, `src/utils/paginate.ts`, …*
+*Reviewed with nothing to flag: [`src/hooks/useFilters.ts`](…), [`src/utils/paginate.ts`](…), …*
 
 Reply with numbers to expand, post, or fix — "post 1, 3" or "fix 2".
 ```
@@ -141,6 +145,12 @@ python3 pr_line_map.py 1234 --repo-dir ~/code/myrepo
 
 # or as JSON, to filter with jq
 python3 pr_line_map.py https://github.com/owner/repo/pull/1234 --json
+
+# local changes against the merge base with origin's default branch
+python3 pr_line_map.py --local --repo-dir ~/code/myrepo [--base origin/develop]
+
+# finished markdown links for every file, plus any anchors (works with a PR or --local)
+python3 pr_line_map.py 1234 --links src/SearchBar.tsx:55 src/DataTable.tsx:12-20
 ```
 
 ## License
