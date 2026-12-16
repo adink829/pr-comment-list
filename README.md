@@ -14,17 +14,22 @@ to look decisive. Neither is what you want when *you're* the reviewer and your
 name goes on the comment. This produces a list you can scan in one pass and paste
 from.
 
-Three things it does that matter:
+Four things it does that matter:
 
 - **Verified line numbers.** A comment on the wrong line reads as careless, so
   the anchors are computed from the diff rather than estimated. `pr_line_map.py`
   does the hunk arithmetic — headers restart the count, removed lines advance
   only the old file, renames change the path mid-diff — and reports which lines
   GitHub will actually accept an inline comment on.
-- **Reads the thread first.** It pulls existing reviews and inline comments
-  before looking at the diff, so it won't hand you a point someone already made
-  or a question the author already answered. Repeats get marked
-  `raised by …` so you can decide whether to nudge.
+- **Reads the thread first.** It pulls existing reviews and every inline thread,
+  replies included, before looking at the diff, so it won't hand you a point
+  someone already made. Repeats get marked `raised by …` so you can decide
+  whether to nudge.
+- **Checks the author's reasons.** When the author replied with a reason to skip
+  a comment ("can't be null", "out of scope", "follow-up"), it checks the reason
+  against the code and lists it under **Skipped by the author** as `valid`,
+  `not valid`, or `unsure`. That holds even if the author resolved the thread
+  themselves.
 - **Stays in scope.** A real defect on a line the PR didn't touch is dropped.
   Adding two tests to a file doesn't turn the rest of that file into a cleanup
   audit. The exception is when the diff makes an untouched line *newly* wrong —
@@ -96,16 +101,23 @@ diff rather than the commit list (which is useless after a rebase).
 
 https://github.com/owner/repo/pull/1234
 
-3 comments across 2 of 9 files. 1 bug, 1 question, 1 nit. 1 already raised.
+1 skipped by the author: 1 not valid. 3 comments across 2 of 9 files. 1 bug, 1 question, 1 nit. 1 already raised.
+
+## Skipped by the author
+
+### [`src/hooks/useSegment.ts`](…)
+
+1. `bug` [L88](…) · [raised by octocat](…) — `segment` is null when the id in the URL is stale.
+   - [monalisa replied](…): "segment can't be null here." `not valid` — `getSegment` returns null for a stale id ([L112](…)), and this PR reads the id from the URL.
 
 ## [`src/components/SearchBar.tsx`](…)
 
-1. `bug` [L55](…) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
-2. `nit` [L59](…) · [raised by octocat](…) — `textInputSize ?? 'small'` could be a default parameter.
+2. `bug` [L55](…) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
+3. `nit` [L59](…) · [raised by octocat](…) — `textInputSize ?? 'small'` could be a default parameter.
 
 ## [`src/components/DataTable.tsx`](…)
 
-3. `question` [L12-L20](…) — Removed the 82px cell height. Rows may jump while loading. Intended?
+4. `question` [L12-L20](…) — Removed the 82px cell height. Rows may jump while loading. Intended?
 
 *Reviewed with nothing to flag: [`src/hooks/useFilters.ts`](…), [`src/utils/paginate.ts`](…), …*
 

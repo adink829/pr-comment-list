@@ -1,7 +1,7 @@
 ---
 name: pr-comment-list
 description: >
-  Review a GitHub pull request and return a triage list — each file with findings, in diff order, with one-line tagged comments anchored to verified line numbers that link to the line in the PR diff. Reads the existing PR comments first so it never repeats a point already made. Nothing is posted unless you ask. Use this whenever the user pastes a github.com pull request URL, gives a PR number or branch and asks for a review, or asks any variant of "what should I comment on", "what lines should I comment on", "review this PR", "review this diff", or "give me comments for this PR" — even if they don't say the word "review". Also reviews local changes before a PR exists ("review my changes", "review my branch before I open a PR"), linking each line to the local file. Also use it to re-review: "were my comments addressed", "check if they fixed it", "re-review this PR", or any ask about what changed since a previous look. Prefer this over other review skills when the user wants to decide for themselves which comments to keep rather than have findings posted or filtered for them.
+  Review a GitHub pull request and return a triage list — each file with findings, in diff order, with one-line tagged comments anchored to verified line numbers that link to the line in the PR diff. Reads the existing PR comments and every reply first so it never repeats a point already made, and when the author gave a reason to skip a comment, says whether that reason holds up. Nothing is posted unless you ask. Use this whenever the user pastes a github.com pull request URL, gives a PR number or branch and asks for a review, or asks any variant of "what should I comment on", "what lines should I comment on", "review this PR", "review this diff", or "give me comments for this PR" — even if they don't say the word "review". Also reviews local changes before a PR exists ("review my changes", "review my branch before I open a PR"), linking each line to the local file. Also use it to re-review: "were my comments addressed", "check if they fixed it", "re-review this PR", or any ask about what changed since a previous look. Prefer this over other review skills when the user wants to decide for themselves which comments to keep rather than have findings posted or filtered for them.
 ---
 
 # PR comment list
@@ -69,12 +69,38 @@ already made is the fastest way to make the user look like they didn't read the
 thread, and a question the author already answered in a comment is worse than no
 question.
 
-Three separate surfaces, and the inline one needs the API — `gh pr view` does not
-return it:
+**Read every thread to the end, not just its first comment.** The author's
+replies are where they say what they fixed, what they won't change, and why.
+
+Three surfaces. `gh pr view` returns review summaries and top-level comments:
 
 ```bash
 gh pr view <n> --json reviews,comments,author,headRefOid
-gh api repos/<owner>/<repo>/pulls/<n>/comments --jq '.[] | {path, line, user: .user.login, body}'
+```
+
+Inline threads need GraphQL. It returns each thread with all of its replies in
+order, and whether it's resolved and by whom. `gh pr view` doesn't return
+threads at all, and the REST comments endpoint returns replies as loose
+comments, 30 to a page:
+
+```bash
+gh api graphql --paginate -f owner=<owner> -f repo=<repo> -F n=<n> -f query='
+  query($owner: String!, $repo: String!, $n: Int!, $endCursor: String) {
+    repository(owner: $owner, name: $repo) {
+      pullRequest(number: $n) {
+        reviewThreads(first: 100, after: $endCursor) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            path line isResolved isOutdated
+            resolvedBy { login }
+            comments(first: 100) { nodes { author { login } body url } }
+          }
+        }
+      }
+    }
+  }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]
+    | {path, line, isResolved, isOutdated, resolvedBy: .resolvedBy.login,
+       comments: [.comments.nodes[] | {who: .author.login, body, url}]}'
 ```
 
 What to do with each:
@@ -84,15 +110,60 @@ What to do with each:
   concern and it's still live, carry it forward and say so. If they already
   approved a choice, don't relitigate it.
 - **A point already raised by anyone** — don't restate it as if it were yours. If
-  it's genuinely unaddressed, keep the bullet but mark it
-  `[raised by <who>](<link to the comment>)` so the user can decide whether to
-  nudge rather than repeat. Step 5 shows where the mark goes.
-- **Answered questions are closed.** If the author explained a choice in a reply,
-  drop the question. If their explanation doesn't hold up, that's a different and
-  much better comment — say what's wrong with the reasoning.
+  it's genuinely unaddressed and the author hasn't answered it, keep the bullet
+  but mark it `[raised by <who>](<link to the comment>)` so the user can decide
+  whether to nudge rather than repeat. Step 5 shows where the mark goes.
+- **A reply that keeps the code as it is** — "intended", "can't happen", "out of
+  scope", "follow-up", or the answer to an "Intended?" question. Don't drop it
+  and don't repeat the point. Judge the reason, as the next section says.
+- **"Fixed" is a claim, not evidence.** If the author says they changed
+  something, check the file at head. If the problem is still there, keep the
+  point open with the raised-by mark.
 - **Bot reviews are low signal.** `chatgpt-codex-connector`, dependabot and
   friends. "Didn't find any major issues" is not evidence of anything. Read them
   but don't weight them, and never cite one as support.
+
+### When the author skips a comment
+
+Look for the author's reasons in thread replies, and also in their top-level
+comments and review bodies. Those often answer several threads at once ("done,
+except the memo one — the list never has more than 10 items").
+
+Every reason goes in the **Skipped by the author** list (Step 5), with your
+verdict on whether it holds. Check it against the code at head, not against how
+plausible it sounds:
+
+- "Can't be null" — find where the value comes from.
+- "The parent handles it" — open the parent.
+- "Covered by another test" — find the test, and check it would fail if this
+  code broke.
+- "Out of scope" or "follow-up" — fair when this PR doesn't make the problem
+  worse and nothing ships broken in the meantime. If they cite a ticket, link it.
+- "Product asked for it", or anything else that lives outside the repo — you
+  can't check intent. Judge the consequence, or say what would settle it.
+
+Give each one a verdict:
+
+- `valid` — the reason holds. Say what you checked, so the user can resolve the
+  thread without checking it again.
+- `not valid` — it doesn't. Say what's wrong with the reasoning and point at the
+  line that shows it. This is often the best comment in the review.
+- `unsure` — the code can't settle it. Say what would.
+
+Keep each check to a file read or two. If it needs more than that, call it
+`unsure` rather than slow the review down.
+
+Judge the reason the same way whoever raised the point: the user, another
+reviewer, or a bot. A bot is low signal, but the author waving one off can still
+be wrong.
+
+Leave a thread out when it's settled: the person who raised the point agreed in
+a reply, or resolved the thread themselves. Don't relitigate a choice the
+reviewer already accepted. A thread the author resolved on their own is not
+settled, so check `resolvedBy`.
+
+Each skipped point appears once, in that list. Don't also add it as a bullet
+under its file.
 
 ### If the head moved since a prior review
 
@@ -112,7 +183,8 @@ claim was or wasn't fixed.
 
 When re-reviewing, lead with a short verdict per prior comment — addressed, still
 open, or moot — before the new findings. That's usually the whole answer the user
-wants.
+wants. A prior comment the author skipped with a reason goes in the Skipped by the
+author list instead, so it isn't judged twice.
 
 ## Step 3 — Build the line map
 
@@ -235,16 +307,28 @@ Use this shape exactly:
 
 <link to the PR>
 
-<N> comments across <M> of <T> files. <counts by tag>. <X already raised.>
+<K> skipped by the author: <counts by verdict>. <N> comments across <M> of <T> files. <counts by tag>. <X already raised.>
+
+## Skipped by the author
+
+### [`src/hooks/useSegment.ts`](file-link)
+
+1. `bug` [L88](line-link) · [raised by octocat](comment-link) — `segment` is null when the id in the URL is stale.
+   - [monalisa replied](reply-link): "segment can't be null here." `not valid` — `getSegment` in `segments.ts` returns null for a stale id ([L112](line-link)), and this PR reads the id from the URL.
+
+### [`src/utils/paginate.ts`](file-link)
+
+2. `nit` [L22](line-link) · [raised by hubot](comment-link) — Page size `25` is a magic number.
+   - [monalisa replied](reply-link): "Moving page sizes to config in FE-1234." `valid` — it's used once, and nothing breaks before the follow-up. Fine to resolve.
 
 ## [`<path/as/shown/in/diff.ext>`](file-link)
 
-1. `bug` [L55](line-link) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
-2. `nit` [L59](line-link) · [raised by octocat](comment-link) — `textInputSize ?? 'small'` could be a default parameter.
+3. `bug` [L55](line-link) — Drops `width: '100%'`. Two other files use SearchBar, their layout may shift.
+4. `nit` [L59](line-link) · [raised by octocat](comment-link) — `textInputSize ?? 'small'` could be a default parameter.
 
 ## [`<path/to/another.ext>`](file-link)
 
-3. `question` [L12-L20](line-link) — Removed the 82px cell height. Rows may jump while loading. Intended?
+5. `question` [L12-L20](line-link) — Removed the 82px cell height. Rows may jump while loading. Intended?
 
 *Reviewed with nothing to flag: [`path/a.ts`](file-link), [`path/__tests__/b.test.tsx`](file-link), [`path/c/index.ts`](file-link)*
 
@@ -254,16 +338,35 @@ Reply with numbers to expand, post, or fix — "post 1, 3" or "fix 2".
 ```
 
 For local changes, the heading is `# Local changes — <branch> vs <base>` with no
-link line under it. Drop the "already raised" count. There is nothing to post
-yet, so the offer is `Reply with numbers to expand or fix — "fix 2".`
+link line under it. Drop the Skipped by the author section and both counts that
+come from the thread. There is nothing to post yet, so the offer is
+`Reply with numbers to expand or fix — "fix 2".`
 
 Rules for the output:
 
 - **Number every comment**, straight through the whole list from 1 to N, not
-  per file. The number lets the user point back at a bullet ("post 1 and 3",
-  "expand 2") without retyping it.
+  per file. The Skipped by the author list comes first and takes the first
+  numbers. The file list carries on from there. The number lets the user point
+  back at a bullet ("post 1 and 3", "expand 2") without retyping it.
+- **Skipped by the author** goes after the count line, before the main file
+  list. Group its items under `###` file headings, linked like the main ones,
+  in diff order. Sort by line within each file. Each item has two lines:
+  - **The first line reads like any other bullet:** the number, a tag for the
+    original point, the line link, `· [raised by <login>](<link to the
+    comment>)`, then the point in one line. Get the line link from the script,
+    using the thread's `line`. When an outdated thread has no line, write
+    `outdated` in its place. A point raised in a top-level comment goes under
+    `### Conversation`, with no line link.
+  - **The second line is a nested bullet saying who replied:** `[<login>
+    replied](<link to the reply>):`, then the reason in quotes, cut to the words
+    that carry it, then the verdict and what you checked. Indent it to line up
+    with the text above, three spaces after `1.` or four after `10.`, so it
+    renders on its own line.
+
+  Comment and reply links are the `url` fields from Step 2, used as is. Leave the
+  section and its count out when nothing was skipped.
 - **The number is the list marker.** Write each comment as an ordered-list item
-  with its real number — `3.` under the second file, not `1.` again. Then the
+  with its real number — `5.` under the second file, not `1.` again. Then the
   tag, then the line (and the repeat mark, if any), then the text, so the reader
   sees how serious it is before where it is.
 - **Only files with comments get a heading**, in diff order. A heading with
@@ -323,8 +426,10 @@ Rules for the output:
   reading the comment, and everything after the em-dash stays paste-ready. Write
   the login without `@`, so it doesn't notify them if it ends up on the PR.
 - **Drop anything already resolved in the thread** instead of listing it as
-  addressed. The exception is a re-review, where the per-comment verdict from
-  Step 2 is the point and belongs above the file list.
+  addressed. There are two exceptions. On a re-review, the per-comment verdict
+  from Step 2 is the point and belongs above the file list. A point the author
+  skipped with a reason goes in Skipped by the author even if they resolved the
+  thread themselves.
 
 ## Tags
 
@@ -336,6 +441,10 @@ Four, so the list stays scannable:
 - `question` — looks deliberate, but the consequence isn't obvious and only the
   author knows. Phrase it as a real question.
 - `nit` — style, naming, magic numbers, small cleanups. Safe to ignore.
+
+In the Skipped by the author list, the first line tags the original point the
+same way. The reply line ends with a verdict instead: `valid`, `not valid`, or
+`unsure` (Step 2).
 
 ## Writing the bullets
 
@@ -359,7 +468,7 @@ it, and don't state it as fact.
 End with a one-line offer, as in the Step 5 template: they can ask you to expand
 any bullet into a full paste-ready paragraph, post a chosen subset, or make the
 changes some of them suggest, naming them by number ("post 1, 3, and 6", "make
-the changes in 2, 4, and 5"). For local changes, leave out posting. Keep it to
-that one line.
+the changes in 2, 4, and 5"). Posting a Skipped by the author item means replying
+in its thread. For local changes, leave out posting. Keep it to that one line.
 Posting and editing are separate, explicit requests — never fold them into this
 step. Never approve, whatever they ask.
